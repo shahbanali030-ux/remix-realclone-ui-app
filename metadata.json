@@ -1,0 +1,7 @@
+{
+  "name": "Remix RealClone UI",
+  "description": "Replicate your photos into high-fidelity, pixel-perfect user interface designs with complete accuracy and realism.",
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
