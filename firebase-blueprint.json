@@ -1,0 +1,904 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public, non-PII user account profile with immutable permanent 8-digit appUid.",
+      "type": "object",
+      "properties": {
+        "authUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appUid": {
+          "type": "string",
+          "description": "Permanent one-time 8-digit numeric Waki/Cheery Star user ID (immutable).",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname of the user.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "gender": {
+          "type": "string",
+          "description": "User gender selected at first registration (immutable).",
+          "enum": ["male", "female"],
+          "minLength": 4,
+          "maxLength": 6
+        },
+        "birthday": {
+          "type": "string",
+          "description": "ISO date string YYYY-MM-DD.",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "country": {
+          "type": "string",
+          "description": "Selected country name.",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "bio": {
+          "type": "string",
+          "description": "Public profile bio.",
+          "maxLength": 200
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Compressed avatar data URL or HTTPS image URL.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "frameStyle": {
+          "type": "string",
+          "description": "Equipped avatar frame identifier.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "coins": {
+          "type": "integer",
+          "description": "User gold coin balance."
+        },
+        "vipLevel": {
+          "type": "integer",
+          "description": "User VIP tier from 0 to 8."
+        },
+        "hasClaimedBestReward": {
+          "type": "boolean",
+          "description": "Whether the one-time welcome reward has been claimed."
+        },
+        "checkInStreak": {
+          "type": "integer",
+          "description": "Consecutive daily check-in streak count."
+        },
+        "isPublicProfile": {
+          "type": "boolean",
+          "description": "Public visibility flag for directory/room lookups."
+        },
+        "grantedMedalIds": {
+          "type": "array",
+          "description": "Optional Admin-granted permanent medal IDs (bounded <= 250)."
+        },
+        "equippedMedalIds": {
+          "type": "array",
+          "description": "Optional user-equipped showcase medal IDs (bounded <= 10)."
+        },
+        "unequippedManualMedalIds": {
+          "type": "array",
+          "description": "Optional manually unequipped medal IDs (bounded <= 250)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "authUid",
+        "appUid",
+        "nickname",
+        "gender",
+        "birthday",
+        "country",
+        "bio",
+        "avatar",
+        "frameStyle",
+        "coins",
+        "vipLevel",
+        "hasClaimedBestReward",
+        "checkInStreak",
+        "isPublicProfile",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly isolated PII subcollection document readable only by the account owner across Google, Facebook, and Phone OTP auth.",
+      "type": "object",
+      "properties": {
+        "authUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified account email address or empty string for phone/mobile-only accounts.",
+          "minLength": 0,
+          "maxLength": 254
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Verified E.164 mobile number (+countryCode...) or empty string for email-only accounts.",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^(|\\+[1-9][0-9]{6,15})$"
+        },
+        "loginProvider": {
+          "type": "string",
+          "description": "Firebase authentication sign-in provider identifier.",
+          "enum": ["google.com", "facebook.com", "phone"],
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "authUid",
+        "email",
+        "phoneNumber",
+        "loginProvider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppUidReservation": {
+      "title": "AppUidReservation",
+      "description": "Immutable atomic reservation ensuring each 8-digit appUid is unique and bound forever to a single authUid.",
+      "type": "object",
+      "properties": {
+        "appUid": {
+          "type": "string",
+          "description": "Reserved 8-digit numeric user ID.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "ownerAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID that permanently owns this appUid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "appUid",
+        "ownerAuthUid",
+        "createdAt"
+      ]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Real-time voice party room created and hosted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Unique room identifier in format room-user-{appUid}.",
+          "minLength": 10,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "8-digit appUid of the room host (immutable).",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "roomIdCode": {
+          "type": "string",
+          "description": "8-digit display room code (immutable).",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Live room display title.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of the room host.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "hostAvatar": {
+          "type": "string",
+          "description": "Host avatar URL or compressed data URL.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "coverUrl": {
+          "type": "string",
+          "description": "Room poster cover image URL or compressed data URL.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "roomNotice": {
+          "type": "string",
+          "description": "Welcome announcement inside the voice room.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "countryFlag": {
+          "type": "string",
+          "description": "Country badge flag.",
+          "enum": ["IN", "NONE"],
+          "minLength": 2,
+          "maxLength": 4
+        },
+        "posterType": {
+          "type": "string",
+          "description": "Card visual poster template type.",
+          "enum": ["real_user", "cs_room", "coin_seller", "fruit_game"],
+          "minLength": 7,
+          "maxLength": 16
+        },
+        "seatCount": {
+          "type": "integer",
+          "description": "Active microphone seat capacity (8 to 18)."
+        },
+        "roomThemeId": {
+          "type": "string",
+          "description": "Optional active stage theme identifier.",
+          "enum": ["disco_default", "royal_gold", "emerald_palace", "cosmic_velvet"],
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "isBossMode": {
+          "type": "boolean",
+          "description": "Optional flag indicating whether dual Host + BOSS thrones are enabled."
+        },
+        "listenerCount": {
+          "type": "integer",
+          "description": "Active audience count in the room."
+        },
+        "liveHeatScore": {
+          "type": "integer",
+          "description": "Live gift heat score of the room."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the room is publicly listed on the Party lobby."
+        },
+        "isLive": {
+          "type": "boolean",
+          "description": "Whether the room is currently broadcasting live."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds timestamp for client sorting (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "roomId",
+        "ownerAuthUid",
+        "hostUid",
+        "roomIdCode",
+        "title",
+        "hostName",
+        "hostAvatar",
+        "coverUrl",
+        "roomNotice",
+        "countryFlag",
+        "posterType",
+        "seatCount",
+        "listenerCount",
+        "liveHeatScore",
+        "isPublic",
+        "isLive",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GiftEvent": {
+      "title": "GiftEvent",
+      "description": "Immutable public gift ledger entry for cross-user live room heat, gift, and charm rankings.",
+      "type": "object",
+      "properties": {
+        "giftId": {
+          "type": "string",
+          "description": "Unique gift event document ID.",
+          "minLength": 5,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the gift sender.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAppUid": {
+          "type": "string",
+          "description": "8-digit appUid of the gift sender.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Nickname of the sender.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "senderAvatar": {
+          "type": "string",
+          "description": "Avatar of the sender.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "senderVipLevel": {
+          "type": "integer",
+          "description": "VIP tier of the sender (0 to 8)."
+        },
+        "recipientUid": {
+          "type": "string",
+          "description": "Recipient 8-digit appUid or user key.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Nickname of the gift recipient.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "recipientAvatar": {
+          "type": "string",
+          "description": "Avatar of the gift recipient.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Room ID where the gift was sent.",
+          "minLength": 5,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coinsSpent": {
+          "type": "integer",
+          "description": "Positive coin value spent on this gift."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Public leaderboard visibility flag."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds for daily/weekly/monthly windowing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "giftId",
+        "senderAuthUid",
+        "senderAppUid",
+        "senderName",
+        "senderAvatar",
+        "senderVipLevel",
+        "recipientUid",
+        "recipientName",
+        "recipientAvatar",
+        "roomId",
+        "coinsSpent",
+        "isPublic",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted out-of-band administrator role document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "description": "Firebase Auth UID granted super-admin store privileges.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedByAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID that granted this admin record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "adminUid",
+        "grantedByAuthUid",
+        "createdAt"
+      ]
+    },
+    "ShopCatalogItem": {
+      "title": "ShopCatalogItem",
+      "description": "Permanent Admin-published Shop item routed strictly to one of the 8 Shop categories until explicitly deleted by Admin.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "description": "Unique shop catalog item ID.",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the shop item.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "shopCategory": {
+          "type": "string",
+          "description": "Exact target Shop & Backpack category slot.",
+          "enum": [
+            "car",
+            "profile_photo_frame",
+            "lucky_account",
+            "ring",
+            "keepsake",
+            "profile_card_bg",
+            "entrance_show",
+            "bubble"
+          ],
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "priceCoins": {
+          "type": "integer",
+          "description": "Gold coin purchase price (>= 0)."
+        },
+        "durationDays": {
+          "type": "integer",
+          "description": "Validity duration in days (0 = Permanent, >0 = timed days)."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Human-readable duration badge (e.g. 7 day, 15 day, 30 day, Permanent).",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "Item visual asset data URL, HTTPS URL, or IndexedDB vault URI.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "mediaFormat": {
+          "type": "string",
+          "description": "Asset format type.",
+          "enum": ["PNG", "JPG", "GIF", "SVGA", "MP4"],
+          "minLength": 3,
+          "maxLength": 4
+        },
+        "specialNumber": {
+          "type": "string",
+          "description": "Optional special Lucky ID / Event Title display text.",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the item is active and visible in the Shop."
+        },
+        "createdByAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the publishing Admin (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Client creation epoch milliseconds for deterministic ordering (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "itemId",
+        "name",
+        "shopCategory",
+        "priceCoins",
+        "durationDays",
+        "durationLabel",
+        "mediaUrl",
+        "mediaFormat",
+        "specialNumber",
+        "isActive",
+        "createdByAuthUid",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserBackpackItem": {
+      "title": "UserBackpackItem",
+      "description": "Real user-purchased or gifted item permanently stored inside the exact matching My Backpack category.",
+      "type": "object",
+      "properties": {
+        "backpackId": {
+          "type": "string",
+          "description": "Unique backpack ownership record ID.",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the backpack owner (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerAppUid": {
+          "type": "string",
+          "description": "8-digit permanent appUid of the backpack owner (immutable).",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Source Shop catalog item ID (immutable).",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item display name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "shopCategory": {
+          "type": "string",
+          "description": "Exact My Backpack category file where this item belongs (immutable).",
+          "enum": [
+            "car",
+            "profile_photo_frame",
+            "lucky_account",
+            "ring",
+            "keepsake",
+            "profile_card_bg",
+            "entrance_show",
+            "bubble"
+          ],
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "priceCoins": {
+          "type": "integer",
+          "description": "Coins paid when acquiring or renewing this item."
+        },
+        "durationDays": {
+          "type": "integer",
+          "description": "Validity duration in days (0 = Permanent)."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Human-readable validity label.",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "description": "Expiration epoch milliseconds (0 = Permanent / never expires)."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "Item visual asset URL, data URL, or IndexedDB vault URI.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "mediaFormat": {
+          "type": "string",
+          "description": "Asset format type.",
+          "enum": ["PNG", "JPG", "GIF", "SVGA", "MP4"],
+          "minLength": 3,
+          "maxLength": 4
+        },
+        "specialNumber": {
+          "type": "string",
+          "description": "Optional special Lucky ID / Event Title display text.",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "isEquipped": {
+          "type": "boolean",
+          "description": "Whether the item is currently equipped (Using) in this category."
+        },
+        "acquiredAtMs": {
+          "type": "integer",
+          "description": "Client acquisition epoch milliseconds (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "backpackId",
+        "ownerAuthUid",
+        "ownerAppUid",
+        "itemId",
+        "name",
+        "shopCategory",
+        "priceCoins",
+        "durationDays",
+        "durationLabel",
+        "expiresAtMs",
+        "mediaUrl",
+        "mediaFormat",
+        "specialNumber",
+        "isEquipped",
+        "acquiredAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BackpackTransfer": {
+      "title": "BackpackTransfer",
+      "description": "Immutable cross-user item gift (Shop Send) or Admin Direct Assign ledger routed to a recipient's exact My Backpack category.",
+      "type": "object",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "description": "Unique transfer document ID.",
+          "minLength": 5,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender or Admin (immutable).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAppUid": {
+          "type": "string",
+          "description": "8-digit appUid of the sender.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "recipientAuthUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the recipient resolved via /appUids/{recipientAppUid}.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientAppUid": {
+          "type": "string",
+          "description": "8-digit appUid of the recipient.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[1-9][0-9]{7}$"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Source Shop catalog item ID.",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item display name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "shopCategory": {
+          "type": "string",
+          "description": "Exact target My Backpack category.",
+          "enum": [
+            "car",
+            "profile_photo_frame",
+            "lucky_account",
+            "ring",
+            "keepsake",
+            "profile_card_bg",
+            "entrance_show",
+            "bubble"
+          ],
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "priceCoins": {
+          "type": "integer",
+          "description": "Coin value of the transferred item."
+        },
+        "durationDays": {
+          "type": "integer",
+          "description": "Validity duration in days (0 = Permanent)."
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Validity label.",
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "description": "Expiration epoch milliseconds (0 = Permanent)."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "Item visual asset URL, data URL, or IndexedDB vault URI.",
+          "minLength": 1,
+          "maxLength": 120000
+        },
+        "mediaFormat": {
+          "type": "string",
+          "description": "Asset format type.",
+          "enum": ["PNG", "JPG", "GIF", "SVGA", "MP4"],
+          "minLength": 3,
+          "maxLength": 4
+        },
+        "specialNumber": {
+          "type": "string",
+          "description": "Optional special Lucky ID / Event Title display text.",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "transferId",
+        "senderAuthUid",
+        "senderAppUid",
+        "recipientAuthUid",
+        "recipientAppUid",
+        "itemId",
+        "name",
+        "shopCategory",
+        "priceCoins",
+        "durationDays",
+        "durationLabel",
+        "expiresAtMs",
+        "mediaUrl",
+        "mediaFormat",
+        "specialNumber",
+        "createdAtMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public user profiles keyed by Firebase Auth UID with immutable 8-digit appUid."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly isolated PII subcollection (owner-only read/write, no list)."
+    },
+    "/users/{userId}/backpack/{backpackId}": {
+      "schema": { "$ref": "#/entities/UserBackpackItem" },
+      "description": "Owner-scoped real My Backpack items organized by exact shopCategory."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Out-of-band administrator registry for store management."
+    },
+    "/shopItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ShopCatalogItem" },
+      "description": "Permanent Admin-published Shop catalog items across the 8 categories."
+    },
+    "/backpackTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/BackpackTransfer" },
+      "description": "Cross-user Shop Send gifts and Admin Direct Assign grants routed to recipientAuthUid."
+    },
+    "/appUids/{appUid}": {
+      "schema": { "$ref": "#/entities/AppUidReservation" },
+      "description": "Permanent 8-digit user ID reservation registry preventing duplicate or regenerated IDs."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveRoom" },
+      "description": "Real-time live voice party rooms created by distinct authenticated users."
+    },
+    "/giftEvents/{giftId}": {
+      "schema": { "$ref": "#/entities/GiftEvent" },
+      "description": "Immutable gift ledger for cross-user live room heat and rankings."
+    }
+  }
+}

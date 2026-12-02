@@ -1,0 +1,1060 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ================= PRIMITIVE HELPERS =================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Trusted Admin check: out-of-band /admins/{uid} document OR verified runtime owner Google email
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.email == 'alishahban898@gmail.com')
+      );
+    }
+
+    // Verified multi-provider gate supporting Google (verified email), Phone OTP (verified E.164 phone), and Facebook
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        (request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true)
+        || (request.auth.token.firebase.sign_in_provider == 'phone'
+          && 'phone_number' in request.auth.token
+          && request.auth.token.phone_number is string
+          && request.auth.token.phone_number.size() >= 7
+          && request.auth.token.phone_number.size() <= 20
+          && request.auth.token.phone_number.matches('^\\+[1-9][0-9]{6,15}$'))
+        || (request.auth.token.firebase.sign_in_provider == 'facebook.com')
+      );
+    }
+
+    function isValidShopCategory(cat) {
+      return cat is string
+        && cat.size() >= 3
+        && cat.size() <= 24
+        && cat in [
+          'car',
+          'profile_photo_frame',
+          'lucky_account',
+          'ring',
+          'keepsake',
+          'profile_card_bg',
+          'entrance_show',
+          'bubble'
+        ];
+    }
+
+    function isValidMediaFormat(fmt) {
+      return fmt is string
+        && fmt.size() >= 3
+        && fmt.size() <= 4
+        && fmt in ['PNG', 'JPG', 'GIF', 'SVGA', 'MP4'];
+    }
+
+    // Pillar 5: Total Array Guarding for Medal Kit IDs
+    function isValidMedalIdList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0
+          || (arr[0] is string
+            && arr[0].size() >= 1
+            && arr[0].size() <= 64
+            && arr[0].matches('^[a-zA-Z0-9_\\-]+$')));
+    }
+
+    // ================= ENTITY VALIDATION BLUEPRINTS (PILLAR 2) =================
+    function isValidUserPublicProfile(data) {
+      return data.keys().hasAll([
+          'authUid',
+          'appUid',
+          'nickname',
+          'gender',
+          'birthday',
+          'country',
+          'bio',
+          'avatar',
+          'frameStyle',
+          'coins',
+          'vipLevel',
+          'hasClaimedBestReward',
+          'checkInStreak',
+          'isPublicProfile',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authUid',
+          'appUid',
+          'nickname',
+          'gender',
+          'birthday',
+          'country',
+          'bio',
+          'avatar',
+          'frameStyle',
+          'coins',
+          'vipLevel',
+          'hasClaimedBestReward',
+          'checkInStreak',
+          'isPublicProfile',
+          'grantedMedalIds',
+          'equippedMedalIds',
+          'unequippedManualMedalIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.authUid is string
+        && data.authUid.size() >= 1
+        && data.authUid.size() <= 128
+        && data.authUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authUid == request.auth.uid
+        && data.appUid is string
+        && data.appUid.size() == 8
+        && data.appUid.matches('^[1-9][0-9]{7}$')
+        && data.nickname is string
+        && data.nickname.size() >= 1
+        && data.nickname.size() <= 40
+        && data.gender is string
+        && data.gender.size() >= 4
+        && data.gender.size() <= 6
+        && data.gender in ['male', 'female']
+        && data.birthday is string
+        && data.birthday.size() >= 4
+        && data.birthday.size() <= 16
+        && data.country is string
+        && data.country.size() >= 2
+        && data.country.size() <= 40
+        && data.bio is string
+        && data.bio.size() <= 200
+        && data.avatar is string
+        && data.avatar.size() <= 120000
+        && data.avatar.size() >= 1
+        && data.frameStyle is string
+        && data.frameStyle.size() >= 1
+        && data.frameStyle.size() <= 40
+        && data.coins is int
+        && data.coins >= 0
+        && data.coins <= 1000000000000
+        && data.vipLevel is int
+        && data.vipLevel >= 0
+        && data.vipLevel <= 8
+        && data.hasClaimedBestReward is bool
+        && data.checkInStreak is int
+        && data.checkInStreak >= 0
+        && data.checkInStreak <= 3650
+        && data.isPublicProfile is bool
+        && data.isPublicProfile == true
+        && (!('grantedMedalIds' in data) || isValidMedalIdList(data.grantedMedalIds, 250))
+        && (!('equippedMedalIds' in data) || isValidMedalIdList(data.equippedMedalIds, 10))
+        && (!('unequippedManualMedalIds' in data) || isValidMedalIdList(data.unequippedManualMedalIds, 250))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll([
+          'authUid',
+          'email',
+          'phoneNumber',
+          'loginProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authUid',
+          'email',
+          'phoneNumber',
+          'loginProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.authUid is string
+        && data.authUid.size() >= 1
+        && data.authUid.size() <= 128
+        && data.authUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authUid == request.auth.uid
+        && data.email is string
+        && data.email.size() <= 254
+        && data.phoneNumber is string
+        && data.phoneNumber.size() <= 20
+        && data.phoneNumber.matches('^(|\\+[1-9][0-9]{6,15})$')
+        && data.loginProvider is string
+        && data.loginProvider.size() >= 5
+        && data.loginProvider.size() <= 32
+        && data.loginProvider in ['google.com', 'facebook.com', 'phone']
+        && data.loginProvider == request.auth.token.firebase.sign_in_provider
+        && (
+          (data.loginProvider == 'google.com'
+            && request.auth.token.email_verified == true
+            && data.email.size() >= 3
+            && data.email == request.auth.token.email)
+          || (data.loginProvider == 'phone'
+            && 'phone_number' in request.auth.token
+            && data.phoneNumber.size() >= 7
+            && data.phoneNumber == request.auth.token.phone_number
+            && data.email == '')
+          || (data.loginProvider == 'facebook.com'
+            && (data.email == ''
+              || ('email' in request.auth.token
+                && request.auth.token.email_verified == true
+                && data.email.size() >= 3
+                && data.email == request.auth.token.email)))
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppUidReservation(data) {
+      return data.keys().hasAll(['appUid', 'ownerAuthUid', 'createdAt'])
+        && data.keys().hasOnly(['appUid', 'ownerAuthUid', 'createdAt'])
+        && data.appUid is string
+        && data.appUid.size() == 8
+        && data.appUid.matches('^[1-9][0-9]{7}$')
+        && data.ownerAuthUid is string
+        && data.ownerAuthUid.size() >= 1
+        && data.ownerAuthUid.size() <= 128
+        && data.ownerAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerAuthUid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLiveRoom(data) {
+      return data.keys().hasAll([
+          'roomId',
+          'ownerAuthUid',
+          'hostUid',
+          'roomIdCode',
+          'title',
+          'hostName',
+          'hostAvatar',
+          'coverUrl',
+          'roomNotice',
+          'countryFlag',
+          'posterType',
+          'seatCount',
+          'listenerCount',
+          'liveHeatScore',
+          'isPublic',
+          'isLive',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId',
+          'ownerAuthUid',
+          'hostUid',
+          'roomIdCode',
+          'title',
+          'hostName',
+          'hostAvatar',
+          'coverUrl',
+          'roomNotice',
+          'countryFlag',
+          'posterType',
+          'seatCount',
+          'roomThemeId',
+          'isBossMode',
+          'listenerCount',
+          'liveHeatScore',
+          'isPublic',
+          'isLive',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomId is string
+        && data.roomId.size() >= 10
+        && data.roomId.size() <= 64
+        && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerAuthUid is string
+        && data.ownerAuthUid.size() >= 1
+        && data.ownerAuthUid.size() <= 128
+        && data.ownerAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerAuthUid == request.auth.uid
+        && data.hostUid is string
+        && data.hostUid.size() == 8
+        && data.hostUid.matches('^[1-9][0-9]{7}$')
+        && data.roomIdCode is string
+        && data.roomIdCode.size() == 8
+        && data.roomIdCode.matches('^[0-9]{8}$')
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 40
+        && data.hostAvatar is string
+        && data.hostAvatar.size() >= 1
+        && data.hostAvatar.size() <= 120000
+        && data.coverUrl is string
+        && data.coverUrl.size() >= 1
+        && data.coverUrl.size() <= 120000
+        && data.roomNotice is string
+        && data.roomNotice.size() >= 1
+        && data.roomNotice.size() <= 300
+        && data.countryFlag is string
+        && data.countryFlag.size() >= 2
+        && data.countryFlag.size() <= 4
+        && data.countryFlag in ['IN', 'NONE']
+        && data.posterType is string
+        && data.posterType.size() >= 7
+        && data.posterType.size() <= 16
+        && data.posterType in ['real_user', 'cs_room', 'coin_seller', 'fruit_game']
+        && data.seatCount is int
+        && data.seatCount >= 8
+        && data.seatCount <= 18
+        && (!('roomThemeId' in data)
+          || (data.roomThemeId is string
+            && data.roomThemeId.size() >= 8
+            && data.roomThemeId.size() <= 32
+            && data.roomThemeId in ['disco_default', 'royal_gold', 'emerald_palace', 'cosmic_velvet']))
+        && (!('isBossMode' in data) || data.isBossMode is bool)
+        && data.listenerCount is int
+        && data.listenerCount >= 1
+        && data.listenerCount <= 100000
+        && data.liveHeatScore is int
+        && data.liveHeatScore >= 0
+        && data.liveHeatScore <= 1000000000000
+        && data.isPublic is bool
+        && data.isLive is bool
+        && data.createdAtMs is int
+        && data.createdAtMs >= 0
+        && data.createdAtMs <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGiftEvent(data) {
+      return data.keys().hasAll([
+          'giftId',
+          'senderAuthUid',
+          'senderAppUid',
+          'senderName',
+          'senderAvatar',
+          'senderVipLevel',
+          'recipientUid',
+          'recipientName',
+          'recipientAvatar',
+          'roomId',
+          'coinsSpent',
+          'isPublic',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'giftId',
+          'senderAuthUid',
+          'senderAppUid',
+          'senderName',
+          'senderAvatar',
+          'senderVipLevel',
+          'recipientUid',
+          'recipientName',
+          'recipientAvatar',
+          'roomId',
+          'coinsSpent',
+          'isPublic',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.giftId is string
+        && data.giftId.size() >= 5
+        && data.giftId.size() <= 96
+        && data.giftId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderAuthUid is string
+        && data.senderAuthUid.size() >= 1
+        && data.senderAuthUid.size() <= 128
+        && data.senderAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderAuthUid == request.auth.uid
+        && data.senderAppUid is string
+        && data.senderAppUid.size() == 8
+        && data.senderAppUid.matches('^[1-9][0-9]{7}$')
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 40
+        && data.senderAvatar is string
+        && data.senderAvatar.size() >= 1
+        && data.senderAvatar.size() <= 120000
+        && data.senderVipLevel is int
+        && data.senderVipLevel >= 0
+        && data.senderVipLevel <= 8
+        && data.recipientUid is string
+        && data.recipientUid.size() >= 1
+        && data.recipientUid.size() <= 64
+        && data.recipientUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.recipientName is string
+        && data.recipientName.size() >= 1
+        && data.recipientName.size() <= 40
+        && data.recipientAvatar is string
+        && data.recipientAvatar.size() >= 1
+        && data.recipientAvatar.size() <= 120000
+        && data.roomId is string
+        && data.roomId.size() >= 5
+        && data.roomId.size() <= 64
+        && data.roomId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.coinsSpent is int
+        && data.coinsSpent >= 1
+        && data.coinsSpent <= 1000000000
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAtMs is int
+        && data.createdAtMs >= 0
+        && data.createdAtMs <= 9999999999999
+        && data.createdAt is timestamp;
+    }
+
+    function isValidShopCatalogItem(data) {
+      return data.keys().hasAll([
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'isActive',
+          'createdByAuthUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'isActive',
+          'createdByAuthUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.itemId is string
+        && data.itemId.size() >= 3
+        && data.itemId.size() <= 96
+        && data.itemId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && isValidShopCategory(data.shopCategory)
+        && data.priceCoins is int
+        && data.priceCoins >= 0
+        && data.priceCoins <= 1000000000000
+        && data.durationDays is int
+        && data.durationDays >= 0
+        && data.durationDays <= 36500
+        && data.durationLabel is string
+        && data.durationLabel.size() >= 3
+        && data.durationLabel.size() <= 24
+        && data.mediaUrl is string
+        && data.mediaUrl.size() >= 1
+        && data.mediaUrl.size() <= 120000
+        && isValidMediaFormat(data.mediaFormat)
+        && data.specialNumber is string
+        && data.specialNumber.size() <= 24
+        && data.isActive is bool
+        && data.createdByAuthUid is string
+        && data.createdByAuthUid.size() >= 1
+        && data.createdByAuthUid.size() <= 128
+        && data.createdByAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdByAuthUid == request.auth.uid
+        && data.createdAtMs is int
+        && data.createdAtMs >= 0
+        && data.createdAtMs <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserBackpackItem(data) {
+      return data.keys().hasAll([
+          'backpackId',
+          'ownerAuthUid',
+          'ownerAppUid',
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'expiresAtMs',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'isEquipped',
+          'acquiredAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'backpackId',
+          'ownerAuthUid',
+          'ownerAppUid',
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'expiresAtMs',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'isEquipped',
+          'acquiredAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.backpackId is string
+        && data.backpackId.size() >= 3
+        && data.backpackId.size() <= 96
+        && data.backpackId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerAuthUid is string
+        && data.ownerAuthUid.size() >= 1
+        && data.ownerAuthUid.size() <= 128
+        && data.ownerAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerAuthUid == request.auth.uid
+        && data.ownerAppUid is string
+        && data.ownerAppUid.size() == 8
+        && data.ownerAppUid.matches('^[1-9][0-9]{7}$')
+        && data.itemId is string
+        && data.itemId.size() >= 3
+        && data.itemId.size() <= 96
+        && data.itemId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && isValidShopCategory(data.shopCategory)
+        && data.priceCoins is int
+        && data.priceCoins >= 0
+        && data.priceCoins <= 1000000000000
+        && data.durationDays is int
+        && data.durationDays >= 0
+        && data.durationDays <= 36500
+        && data.durationLabel is string
+        && data.durationLabel.size() >= 3
+        && data.durationLabel.size() <= 24
+        && data.expiresAtMs is int
+        && data.expiresAtMs >= 0
+        && data.expiresAtMs <= 9999999999999
+        && data.mediaUrl is string
+        && data.mediaUrl.size() >= 1
+        && data.mediaUrl.size() <= 120000
+        && isValidMediaFormat(data.mediaFormat)
+        && data.specialNumber is string
+        && data.specialNumber.size() <= 24
+        && data.isEquipped is bool
+        && data.acquiredAtMs is int
+        && data.acquiredAtMs >= 0
+        && data.acquiredAtMs <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackpackTransfer(data) {
+      return data.keys().hasAll([
+          'transferId',
+          'senderAuthUid',
+          'senderAppUid',
+          'recipientAuthUid',
+          'recipientAppUid',
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'expiresAtMs',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'transferId',
+          'senderAuthUid',
+          'senderAppUid',
+          'recipientAuthUid',
+          'recipientAppUid',
+          'itemId',
+          'name',
+          'shopCategory',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'expiresAtMs',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.transferId is string
+        && data.transferId.size() >= 5
+        && data.transferId.size() <= 96
+        && data.transferId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderAuthUid is string
+        && data.senderAuthUid.size() >= 1
+        && data.senderAuthUid.size() <= 128
+        && data.senderAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderAuthUid == request.auth.uid
+        && data.senderAppUid is string
+        && data.senderAppUid.size() == 8
+        && data.senderAppUid.matches('^[1-9][0-9]{7}$')
+        && data.recipientAuthUid is string
+        && data.recipientAuthUid.size() >= 1
+        && data.recipientAuthUid.size() <= 128
+        && data.recipientAuthUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.recipientAppUid is string
+        && data.recipientAppUid.size() == 8
+        && data.recipientAppUid.matches('^[1-9][0-9]{7}$')
+        && data.itemId is string
+        && data.itemId.size() >= 3
+        && data.itemId.size() <= 96
+        && data.itemId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && isValidShopCategory(data.shopCategory)
+        && data.priceCoins is int
+        && data.priceCoins >= 0
+        && data.priceCoins <= 1000000000000
+        && data.durationDays is int
+        && data.durationDays >= 0
+        && data.durationDays <= 36500
+        && data.durationLabel is string
+        && data.durationLabel.size() >= 3
+        && data.durationLabel.size() <= 24
+        && data.expiresAtMs is int
+        && data.expiresAtMs >= 0
+        && data.expiresAtMs <= 9999999999999
+        && data.mediaUrl is string
+        && data.mediaUrl.size() >= 1
+        && data.mediaUrl.size() <= 120000
+        && isValidMediaFormat(data.mediaFormat)
+        && data.specialNumber is string
+        && data.specialNumber.size() <= 24
+        && data.createdAtMs is int
+        && data.createdAtMs >= 0
+        && data.createdAtMs <= 9999999999999
+        && data.createdAt is timestamp;
+    }
+
+    // ================= 0. ADMIN REGISTRY (/admins/{adminUid}) =================
+    match /admins/{adminUid} {
+      allow get: if isSignedIn()
+        && isValidId(adminUid)
+        && (adminUid == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // ================= 1. PUBLIC USER PROFILES (/users/{userId}) =================
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (userId == request.auth.uid || (resource != null && existing().isPublicProfile == true));
+
+      allow list: if isSignedIn()
+        && existing().isPublicProfile == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserPublicProfile(incoming())
+        && (!('grantedMedalIds' in incoming()) || incoming().grantedMedalIds.size() == 0 || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/appUids/$(incoming().appUid))
+        && getAfter(/databases/$(database)/documents/appUids/$(incoming().appUid)).data.ownerAuthUid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/private/info);
+
+      allow update: if isVerifiedUser()
+        && isValidUserPublicProfile(incoming())
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().authUid == request.auth.uid
+        && incoming().authUid == existing().authUid
+        && incoming().appUid == existing().appUid
+        && incoming().gender == existing().gender
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          ||
+          // Action: Update Profile Info & Equipped Medals
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname',
+            'birthday',
+            'country',
+            'bio',
+            'avatar',
+            'frameStyle',
+            'vipLevel',
+            'equippedMedalIds',
+            'unequippedManualMedalIds',
+            'updatedAt'
+          ])
+          ||
+          // Action: Sync Coins, Rewards, Streak & Equipped Medals
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'coins',
+            'hasClaimedBestReward',
+            'checkInStreak',
+            'vipLevel',
+            'frameStyle',
+            'equippedMedalIds',
+            'unequippedManualMedalIds',
+            'updatedAt'
+          ])
+          ||
+          // Action: Combined Profile, Medal Kit & Wallet State Sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname',
+            'birthday',
+            'country',
+            'bio',
+            'avatar',
+            'frameStyle',
+            'coins',
+            'vipLevel',
+            'hasClaimedBestReward',
+            'checkInStreak',
+            'equippedMedalIds',
+            'unequippedManualMedalIds',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // ================= 2. PRIVATE PII SUBCOLLECTION (/users/{userId}/private/{docId}) =================
+      match /private/{docId} {
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid;
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && userId == request.auth.uid
+          && isValidUserPrivateInfo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidUserPrivateInfo(incoming())
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && userId == request.auth.uid
+          && existing().authUid == request.auth.uid
+          && incoming().authUid == existing().authUid
+          && incoming().loginProvider == existing().loginProvider
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'updatedAt'])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid;
+
+        allow delete: if false;
+      }
+
+      // ================= 2B. PER-USER REAL MY BACKPACK (/users/{userId}/backpack/{backpackId}) =================
+      match /backpack/{backpackId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(backpackId)
+          && userId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && userId == request.auth.uid
+          && existing().ownerAuthUid == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(backpackId)
+          && userId == request.auth.uid
+          && isValidUserBackpackItem(incoming())
+          && incoming().backpackId == backpackId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(userId)).data.appUid == incoming().ownerAppUid;
+
+        allow update: if isVerifiedUser()
+          && isValidUserBackpackItem(incoming())
+          && isValidId(userId)
+          && isValidId(backpackId)
+          && userId == request.auth.uid
+          && existing().ownerAuthUid == request.auth.uid
+          && incoming().backpackId == existing().backpackId
+          && incoming().ownerAuthUid == existing().ownerAuthUid
+          && incoming().ownerAppUid == existing().ownerAppUid
+          && incoming().itemId == existing().itemId
+          && incoming().shopCategory == existing().shopCategory
+          && incoming().acquiredAtMs == existing().acquiredAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            ||
+            // Action: Equip or Unequip Item in My Backpack
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'isEquipped',
+              'updatedAt'
+            ])
+            ||
+            // Action: Renew Expired Item Duration
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'durationDays',
+              'durationLabel',
+              'expiresAtMs',
+              'priceCoins',
+              'isEquipped',
+              'updatedAt'
+            ])
+            ||
+            // Action: Hydrate Cloud Media URL for Owned Backpack Item
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'mediaUrl',
+              'mediaFormat',
+              'updatedAt'
+            ])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid;
+
+        // Permanent once purchased — only removable from Admin Panel
+        allow delete: if isAdmin()
+          && isValidId(userId)
+          && isValidId(backpackId);
+      }
+    }
+
+    // ================= 3. PERMANENT 8-DIGIT APPUID RESERVATIONS (/appUids/{appUid}) =================
+    match /appUids/{appUid} {
+      allow get: if isSignedIn()
+        && isValidId(appUid)
+        && appUid.size() == 8
+        && appUid.matches('^[1-9][0-9]{7}$');
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(appUid)
+        && appUid.size() == 8
+        && appUid.matches('^[1-9][0-9]{7}$')
+        && isValidAppUidReservation(incoming())
+        && incoming().appUid == appUid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.appUid == appUid;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ================= 4. MULTI-USER LIVE ROOMS (/rooms/{roomId}) =================
+    match /rooms/{roomId} {
+      allow get: if isSignedIn()
+        && isValidId(roomId)
+        && (resource == null || existing().isPublic == true || existing().ownerAuthUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidLiveRoom(incoming())
+        && incoming().roomId == roomId
+        && roomId == ('room-user-' + incoming().hostUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.appUid == incoming().hostUid;
+
+      allow update: if isVerifiedUser()
+        && isValidLiveRoom(incoming())
+        && isValidId(roomId)
+        && existing().ownerAuthUid == request.auth.uid
+        && incoming().ownerAuthUid == existing().ownerAuthUid
+        && incoming().roomId == existing().roomId
+        && incoming().hostUid == existing().hostUid
+        && incoming().roomIdCode == existing().roomIdCode
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          ||
+          // Action: Update Room Settings, Seats, Theme, BOSS Mode & Broadcast State
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'hostName',
+            'hostAvatar',
+            'coverUrl',
+            'roomNotice',
+            'countryFlag',
+            'posterType',
+            'seatCount',
+            'roomThemeId',
+            'isBossMode',
+            'listenerCount',
+            'liveHeatScore',
+            'isPublic',
+            'isLive',
+            'updatedAt'
+          ])
+          ||
+          // Action: Sync Room Heat & Listener Count
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'listenerCount',
+            'liveHeatScore',
+            'updatedAt'
+          ])
+        )
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.appUid == existing().hostUid;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(roomId)
+        && (existing().ownerAuthUid == request.auth.uid || isAdmin());
+    }
+
+    // ================= 5. IMMUTABLE GIFT LEDGER (/giftEvents/{giftId}) =================
+    match /giftEvents/{giftId} {
+      allow get: if isSignedIn()
+        && isValidId(giftId)
+        && resource != null
+        && existing().isPublic == true;
+
+      allow list: if isSignedIn()
+        && existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(giftId)
+        && isValidGiftEvent(incoming())
+        && incoming().giftId == giftId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.appUid == incoming().senderAppUid;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ================= 6. PERMANENT ADMIN SHOP CATALOG (/shopItems/{itemId}) =================
+    match /shopItems/{itemId} {
+      allow get: if isSignedIn()
+        && isValidId(itemId)
+        && (resource == null || existing().isActive == true || isAdmin());
+
+      allow list: if isSignedIn()
+        && existing().isActive == true;
+
+      allow create: if isAdmin()
+        && isValidId(itemId)
+        && isValidShopCatalogItem(incoming())
+        && incoming().itemId == itemId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidShopCatalogItem(incoming())
+        && isValidId(itemId)
+        && incoming().itemId == existing().itemId
+        && incoming().shopCategory == existing().shopCategory
+        && incoming().createdByAuthUid == existing().createdByAuthUid
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'priceCoins',
+          'durationDays',
+          'durationLabel',
+          'mediaUrl',
+          'mediaFormat',
+          'specialNumber',
+          'isActive',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin()
+        && isValidId(itemId);
+    }
+
+    // ================= 7. CROSS-USER SHOP SEND & ADMIN ASSIGN (/backpackTransfers/{transferId}) =================
+    match /backpackTransfers/{transferId} {
+      allow get: if isSignedIn()
+        && isValidId(transferId)
+        && resource != null
+        && (existing().recipientAuthUid == request.auth.uid
+          || existing().senderAuthUid == request.auth.uid
+          || isAdmin());
+
+      allow list: if isSignedIn()
+        && existing().recipientAuthUid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(transferId)
+        && isValidBackpackTransfer(incoming())
+        && incoming().transferId == transferId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.appUid == incoming().senderAppUid
+        && exists(/databases/$(database)/documents/appUids/$(incoming().recipientAppUid))
+        && get(/databases/$(database)/documents/appUids/$(incoming().recipientAppUid)).data.ownerAuthUid == incoming().recipientAuthUid;
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        && isValidId(transferId);
+    }
+  }
+}

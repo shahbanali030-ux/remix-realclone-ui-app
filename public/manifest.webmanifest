@@ -1,0 +1,10 @@
+{
+  "name": "Yami Star Live",
+  "short_name": "Yami Star",
+  "description": "Live voice chat rooms, interactive gifts, family rankings, and royal events.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#07030F",
+  "theme_color": "#0C1045"
+}
